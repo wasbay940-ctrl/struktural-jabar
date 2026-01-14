@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dihedral Group Matrix</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --accent: #22d3ee;
+        }
+        * { box-sizing: border-box; touch-action: manipulation; }
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background: var(--bg); color: var(--text);
+            margin: 0; padding: 10px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .container { width: 100%; max-width: 500px; }
+        
+        #canvasContainer {
+            width: 100%; aspect-ratio: 1 / 1;
+            background: var(--card); border-radius: 24px;
+            margin-bottom: 15px; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+        canvas { width: 100%; height: 100%; }
+
+        .controls {
+            background: var(--card); padding: 15px; border-radius: 20px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        button {
+            padding: 14px; border: none; border-radius: 12px;
+            background: var(--primary); color: white; font-weight: bold;
+            font-size: 0.9rem; transition: 0.1s;
+        }
+        button:active { transform: scale(0.95); opacity: 0.8; }
+        button.reset { background: #475569; }
+
+        /* Styling Matriks */
+        .matrix-container {
+            margin-top: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 15px;
+        }
+        .matrix {
+            display: flex;
+            position: relative;
+            padding: 0 12px;
+            font-family: 'Fira Code', monospace;
+            font-size: 1.1rem;
+        }
+        /* Kurung Matriks */
+        .matrix::before, .matrix::after {
+            content: "";
+            position: absolute;
+            top: -5px; bottom: -5px;
+            width: 10px;
+            border: 2px solid var(--accent);
+        }
+        .matrix::before { left: 0; border-right: none; border-radius: 10px 0 0 10px; }
+        .matrix::after { right: 0; border-left: none; border-radius: 0 10px 10px 0; }
+
+        .matrix-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0 8px;
+            gap: 5px;
+        }
+        .top-row { color: #94a3b8; font-size: 0.8rem; border-bottom: 1px solid #334155; width: 100%; text-align: center; }
+        .bot-row { color: var(--accent); font-weight: bold; }
+
+        .cycle-info { text-align: center; font-family: monospace; color: #f472b6; margin-top: 10px; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="canvasContainer"><canvas id="canvas"></canvas></div>
+
+        <div class="controls">
+            <div class="btn-grid">
+                <button onclick="apply('rotate')">ROTASI (r)</button>
+                <button onclick="apply('reflect')">CERMIN (s)</button>
+            </div>
+            
+            <div class="matrix-container">
+                <div class="matrix" id="matrixBody">
+                    </div>
+            </div>
+
+            <div class="cycle-info" id="cycDisp">(1)</div>
+
+            <div class="btn-grid">
+                <select id="modelSelect" onchange="init(this.value)" style="background: #334155; color: white; border: none; border-radius: 10px; padding: 10px;">
+                    <option value="4">D4 (Persegi)</option>
+                    <option value="6">D6 (Heksagon)</option>
+                </select>
+                <button class="reset" onclick="init(document.getElementById('modelSelect').value)">RESET</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let n = 4, currentPos = [], visualAngle = 0, targetAngle = 0, scaleX = 1, targetScaleX = 1;
+
+        function resize() {
+            const size = canvas.clientWidth;
+            canvas.width = size * window.devicePixelRatio;
+            canvas.height = size * window.devicePixelRatio;
+            draw();
+        }
+
+        function init(val) {
+            n = parseInt(val);
+            currentPos = Array.from({length: n}, (_, i) => i + 1);
+            visualAngle = 0; targetAngle = 0; scaleX = 1; targetScaleX = 1;
+            updateMatrix();
+        }
+
+        function updateMatrix() {
+            const container = document.getElementById('matrixBody');
+            container.innerHTML = '';
+            for(let i=0; i<n; i++) {
+                const col = document.createElement('div');
+                col.className = 'matrix-col';
+                col.innerHTML = `<div class="top-row">${i+1}</div><div class="bot-row">${currentPos[i]}</div>`;
+                container.appendChild(col);
+            }
+            document.getElementById('cycDisp').innerText = "Siklus: " + getCycles();
+        }
+
+        function apply(type) {
+            if(type === 'rotate') {
+                targetAngle += (2 * Math.PI / n);
+                let last = currentPos.pop(); currentPos.unshift(last);
+            } else {
+                targetScaleX *= -1;
+                let newPos = [...currentPos];
+                for(let i=1; i<n; i++) newPos[i] = currentPos[n-i];
+                currentPos = newPos;
+            }
+            updateMatrix();
+        }
+
+        function getCycles() {
+            let p = [...currentPos], visited = new Array(n).fill(false), cycles = [];
+            for (let i = 0; i < n; i++) {
+                if (!visited[i]) {
+                    let curr = i, cycle = [];
+                    while (!visited[curr]) {
+                        visited[curr] = true; cycle.push(curr + 1);
+                        curr = p[curr] - 1;
+                    }
+                    if (cycle.length > 1) cycles.push("(" + cycle.join(" ") + ")");
+                }
+            }
+            return cycles.length === 0 ? "(1)" : cycles.join("");
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width/2, cy = canvas.height/2, radius = canvas.width * 0.35;
+            visualAngle += (targetAngle - visualAngle) * 0.15;
+            scaleX += (targetScaleX - scaleX) * 0.15;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(visualAngle);
+            ctx.scale(scaleX, 1);
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#6366f1'; ctx.lineWidth = 8;
+            for (let i = 0; i < n; i++) {
+                let theta = (i * 2 * Math.PI / n) - Math.PI / 2;
+                let x = radius * Math.cos(theta), y = radius * Math.sin(theta);
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            }
+            ctx.closePath(); ctx.stroke();
+
+            for (let i = 0; i < n; i++) {
+                let theta = (i * 2 * Math.PI / n) - Math.PI / 2;
+                let x = radius * Math.cos(theta), y = radius * Math.sin(theta);
+                ctx.beginPath(); ctx.arc(x, y, 22, 0, 7);
+                ctx.fillStyle = '#6366f1'; ctx.fill();
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(scaleX > 0 ? 1 : -1, 1); ctx.rotate(-visualAngle);
+                ctx.fillStyle = "white"; ctx.font = "bold 22px sans-serif";
+                ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                ctx.fillText(currentPos[i], 0, 0);
+                ctx.restore();
+            }
+            ctx.restore();
+            requestAnimationFrame(draw);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+        init(4);
+    </script>
+</body>
+</html>
